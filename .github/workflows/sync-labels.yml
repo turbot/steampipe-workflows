@@ -16,16 +16,39 @@ jobs:
           echo $repo_type
           echo "repo-type=${repo_type}" >> "$GITHUB_OUTPUT"
 
+      # The agent fleet's labels are kept, not deleted: every `agent:*` label and the fixed names in KEEP_NAMES. Only repos
+      # the fleet works in have them, so other repos sync exactly as before. label-sync has no option to keep a label it is
+      # not given, so this writes the repo's own copies of them (name, colour and description unchanged) to a second config
+      # file, which the sync steps read beside the shared list.
+      - name: List the agent fleet's labels to keep
+        id: keep
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEEP_NAMES: '["epic", "epic-area", "gate-flaky", "gate-red", "p0", "p1", "p2", "p3"]'
+        run: |
+          file="$RUNNER_TEMP/fleet-labels.json"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/labels?per_page=100" \
+            | jq -s --argjson names "$KEEP_NAMES" \
+              '[add[] | select((.name | startswith("agent:")) or (.name as $n | $names | index($n)))
+                | {name, color, description: (.description // "")}]' > "$file"
+          count=$(jq length "$file")
+          echo "Keeping $count agent fleet labels"
+          if [ "$count" -gt 0 ]; then echo "file=$file" >> "$GITHUB_OUTPUT"; fi
+
       - name: Sync plugin labels
         if: steps.repo-type.outputs.repo-type == 'plugin'
         uses: EndBug/label-sync@52074158190acb45f3077f9099fea818aa43f97a # v2.3.3
         with:
-          config-file: 'https://raw.githubusercontent.com/turbot/steampipe-workflows/78f8c24a255e65de8cd914c912a32f53905d0fff/.github/plugin_labels.yml'
+          config-file: |
+            https://raw.githubusercontent.com/turbot/steampipe-workflows/78f8c24a255e65de8cd914c912a32f53905d0fff/.github/plugin_labels.yml
+            ${{ steps.keep.outputs.file }}
           delete-other-labels: true
 
       - name: Sync mod labels
         if: steps.repo-type.outputs.repo-type == 'mod'
         uses: EndBug/label-sync@52074158190acb45f3077f9099fea818aa43f97a # v2.3.3
         with:
-          config-file: 'https://raw.githubusercontent.com/turbot/steampipe-workflows/78f8c24a255e65de8cd914c912a32f53905d0fff/.github/mod_labels.yml'
+          config-file: |
+            https://raw.githubusercontent.com/turbot/steampipe-workflows/78f8c24a255e65de8cd914c912a32f53905d0fff/.github/mod_labels.yml
+            ${{ steps.keep.outputs.file }}
           delete-other-labels: true
