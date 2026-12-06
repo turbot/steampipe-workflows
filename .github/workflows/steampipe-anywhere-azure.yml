@@ -27,6 +27,11 @@ on:
         required: true
 
   workflow_call:
+    # Declared so a caller can pass them by name, not only with `secrets: inherit`.
+    secrets:
+      STEAMPIPE_PLUGIN_ANYWHERE_RELEASE_COMPONENT_SLACK_WEBHOOK_URL:
+        description: The Slack webhook the release result is posted to
+        required: false
 
 permissions:
   contents: write
