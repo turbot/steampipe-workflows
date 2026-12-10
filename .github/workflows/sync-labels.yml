@@ -16,21 +16,18 @@ jobs:
           echo $repo_type
           echo "repo-type=${repo_type}" >> "$GITHUB_OUTPUT"
 
-      # The agent fleet's labels are kept, not deleted: every `fleet:*` label (and `agent:*`, its old prefix, while the fleet moves to `fleet:`) and the fixed names in KEEP_NAMES. Only repos
-      # the fleet works in have them, so other repos sync exactly as before. label-sync has no option to keep a label it is
-      # not given, so this writes the repo's own copies of them (name, colour and description unchanged) to a second config
-      # file, which the sync steps read beside the shared list.
+      # The agent fleet's labels are kept, not deleted: every label whose name starts with `fleet:`. Only repos the fleet
+      # works in have them, so other repos sync exactly as before. label-sync has no option to keep a label it is not given,
+      # so this writes the repo's own copies of them (name, colour and description unchanged) to a second config file,
+      # which the sync steps read beside the shared list.
       - name: List the agent fleet's labels to keep
         id: keep
         env:
           GH_TOKEN: ${{ github.token }}
-          KEEP_NAMES: '["epic", "epic-area", "gate-flaky", "gate-red", "p0", "p1", "p2", "p3"]'
         run: |
           file="$RUNNER_TEMP/fleet-labels.json"
           gh api --paginate "repos/$GITHUB_REPOSITORY/labels?per_page=100" \
-            | jq -s --argjson names "$KEEP_NAMES" \
-              '[add[] | select((.name | startswith("fleet:")) or (.name | startswith("agent:")) or (.name as $n | $names | index($n)))
-                | {name, color, description: (.description // "")}]' > "$file"
+            | jq -s '[add[] | select(.name | startswith("fleet:")) | {name, color, description: (.description // "")}]' > "$file"
           count=$(jq length "$file")
           echo "Keeping $count agent fleet labels"
           if [ "$count" -gt 0 ]; then echo "file=$file" >> "$GITHUB_OUTPUT"; fi
